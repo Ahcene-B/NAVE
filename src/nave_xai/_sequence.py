@@ -325,13 +325,24 @@ class _SequenceBase(_ConceptsBase):
         return self.explain(item).segments()
 
     # -- saliency -------------------------------------------------------------------------------
-    def saliency(self, items, classifier=None, target=None):
+    def saliency(self, items, classifier=None, target=None, regions="explanation"):
         """Concept-based saliency: cosine between the deepest layer and the class vector, averaged
-        over NAVE runs from the deepest layer to the shallowest. One (T,) map per item."""
+        over regions. One (T,) map per item.
+
+        regions : "explanation" (default): the runs of the item's explanation (the fitted concepts
+            after `fit`, otherwise fitted on these items as `explain` does), so the map is constant
+            on each segment you see; "levels": runs of NAVE fitted on each item alone, from the
+            deepest layer to the shallowest (the behaviour before 0.1.6)"""
         from ._saliency import as_head
+        if regions not in ("explanation", "levels"):
+            raise ValueError('regions must be "explanation" or "levels".')
         single = self._is_single(items)
+        exps = None
+        if regions == "explanation":
+            exps = self.explain(items)
+            exps = [exps] if single else exps
         out = []
-        for it in self._as_list(items):
+        for n_it, it in enumerate(self._as_list(items)):
             x = self._prepare(it)
             T = self._length(x)
             maps = self._run_backbone(x, T, list(self.layers_))
@@ -349,6 +360,13 @@ class _SequenceBase(_ConceptsBase):
             deep = np.asarray(maps[self.layers_[-1]], np.float32)
             w = np.asarray(head["weight"], np.float32)[t]
             current = (w @ deep) / (np.linalg.norm(deep, axis=0) * np.linalg.norm(w) + 1e-12)
+            if exps is not None:                     # constant on each run of the explanation
+                stride = self._padded_length(T) / len(current)
+                m = self._to_steps(current[:, None].astype(np.float32), stride, T)[:, 0].astype(np.float32)
+                for a, b, _ in runs(np.asarray(exps[n_it].explanation)):
+                    m[a:b] = m[a:b].mean()
+                out.append(np.clip(m, -1, 1).astype(np.float32))
+                continue
             for j in range(len(self.layers_) - 1, -1, -1):
                 Z, _ = self._composite(maps, self.layers_[j:])
                 if len(current) != len(Z):

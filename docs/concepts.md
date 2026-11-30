@@ -89,11 +89,16 @@ model's prediction).
 
 ## Concept-based saliency
 
-`saliency(image)` explains a class with the encoder's own regions:
+`saliency(image)` explains a class with the image's own explanation:
 
 1. At every position of the deepest chosen layer (before pooling), take the cosine between the
    feature vector and the classifier's weight vector of the target class.
-2. Explain that layer alone with NAVE and average the cosine over each region.
-3. Move one layer shallower: upsample, explain with the cumulative layers (N4, then N34, then
-   N234) and average per region again.
-4. Upsample the result to the image.
+2. Upsample it to the image and average it over each segment of the image's explanation: the
+   fitted concepts after `fit`, otherwise the concepts `explain` fits on the given images.
+
+The map is then constant on each segment you see in the explanation, one value per segment. Series
+and text do the same with the explanation's runs.
+
+`saliency(image, regions="levels")` gives the behaviour before 0.1.6: NAVE regions fitted on the
+image alone, from the deepest layer to the shallowest (N4, then N34, then N234), averaging the cosine
+per region at each step. Its regions are similar to the explanation's, but not the same.

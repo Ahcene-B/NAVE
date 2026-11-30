@@ -222,3 +222,19 @@ def test_vit_keys(small):
     assert np.allclose(keys, o["k12"][0].reshape(192, -1).T, atol=1e-4)
     with pytest.raises(ValueError):
         NAVEImage("resnet18", "random", features="keys").explain(small)
+
+
+def test_saliency_uses_the_explanation_segments(crops, rng):
+    from nave_xai.components import connected_components
+    head = rng.normal(size=(3, 512))
+    for ex in (NAVEImage("resnet18", "random", k=4, classifier=head).fit(crops),     # fitted
+               NAVEImage("resnet18", "random", k=4, classifier=head)):                # explain-like
+        s = ex.saliency(crops[0], target=1)
+        seg, n = connected_components(ex.explain(crops[0]).explanation, 8)
+        for r in range(n):
+            vals = s[seg == r]
+            assert np.ptp(vals) < 1e-5, "saliency must be constant on each segment of the explanation"
+    s_old = NAVEImage("resnet18", "random", k=4, classifier=head).saliency(crops[0], target=1, regions="levels")
+    assert s_old.shape == crops[0].shape[:2]
+    with pytest.raises(ValueError):
+        NAVEImage("resnet18", "random", classifier=head).saliency(crops[0], regions="other")

@@ -546,20 +546,31 @@ class NAVEImage(_ConceptsBase):
         return self.explain(image).segmentation()
 
     # -- saliency and summary ------------------------------------------------------------
-    def saliency(self, images, classifier=None, target=None):
+    def saliency(self, images, classifier=None, target=None, regions="explanation"):
         """Concept-based saliency: the cosine between the deepest layer's features and the
-        classifier's vector of the target class, averaged over NAVE regions from the deepest
-        layer to the shallowest. One (H, W) float32 map per image (a list for several).
+        classifier's vector of the target class, averaged over regions. One (H, W) float32 map per
+        image (a list for several).
 
         classifier : as in the constructor (overrides it); None uses the constructor's, else
             the model's own head
         target : class index; None = the class the model predicts
+        regions : "explanation" (default): the segments of the image's explanation (the fitted
+            concepts after `fit`, otherwise fitted on these images as `explain` does), so the map is
+            constant on each segment you see; "levels": NAVE regions fitted on each image alone,
+            from the deepest layer to the shallowest (the behaviour before 0.1.6)
         """
         from ._saliency import saliency as concept_saliency
+        from .components import segment_means
+        if regions not in ("explanation", "levels"):
+            raise ValueError('regions must be "explanation" or "levels".')
         self.backbone
         single = self._is_single(images)
+        exps = None
+        if regions == "explanation":
+            exps = self.explain(images)
+            exps = [exps] if single else exps
         out = []
-        for im in self._as_list(images):
+        for n_im, im in enumerate(self._as_list(images)):
             rgb, net = self._prepare(im)
             H, W = net.shape[:2]
             if max(H, W) > 1024:                     # whole-image method: at most 1024 px, map resized back
@@ -571,10 +582,14 @@ class NAVEImage(_ConceptsBase):
                                    target=target, upsample=self.upsample, normalize=self.normalize,
                                    scale=self.scale, clusterer=self.projector, alpha=self.bayes_alpha,
                                    iterations=self.bayes_iter, burn_in=self.bayes_burn_in,
-                                   sample_size=self.sample_size, seed=self.seed)
+                                   sample_size=self.sample_size, seed=self.seed,
+                                   propagate=(regions == "levels"))
             m = res.saliency
             if m.shape != rgb.shape[:2]:
-                m = resample(m, rgb.shape[0], rgb.shape[1], self.upsample)
+                m = resample(m, rgb.shape[0], rgb.shape[1], "linear" if exps is not None else self.upsample)
+            if exps is not None:                     # constant on each segment of the explanation
+                seg, n = connected_components(exps[n_im].explanation, 8)
+                m = segment_means(m.astype(np.float32), seg, n)
             out.append(np.clip(m, -1, 1).astype(np.float32))
         return out[0] if single else out
 

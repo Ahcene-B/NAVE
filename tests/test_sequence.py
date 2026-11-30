@@ -117,3 +117,17 @@ def test_text_spacy():
     ex = NAVEText("spacy", k=4).fit(DOCS[:6])
     assert ex.layers_ == ["block2", "block3", "block4"]
     assert ex.explain("Oil prices rose .").explanation.shape == (4,)
+
+
+def test_series_and_text_saliency_use_the_explanation_runs():
+    from nave_xai._sequence import runs
+    X, _ = make_series()
+    ex = NAVESeries(series_model, layers=["b1", "b2", "b3"], k=4, multiple=4, classifier=HEAD).fit(X)
+    s = ex.saliency(X[0], target=1)
+    for a, b, _ in runs(np.asarray(ex.predict(X[0]).explanation)):
+        assert np.ptp(s[a:b]) < 1e-5
+    assert ex.saliency(X[0], target=1, regions="levels").shape == (64,)
+    tx = NAVEText(text_model, layers=["b1", "b2", "b3"], k=3, classifier=np.eye(2, 8)).fit(DOCS)
+    st = tx.saliency(DOCS[0], target=0)
+    for a, b, _ in runs(np.asarray(tx.predict(DOCS[0]).explanation)):
+        assert np.ptp(st[a:b]) < 1e-5

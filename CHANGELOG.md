@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Saliency (`NAVEImage`, `NAVESeries`, `NAVEText`) now uses the explanation's own segments: the cosine with
+  the class vector is averaged over each segment (or run) of the item's explanation, so the map is constant
+  on the segments you see. Before, it fitted its own regions on each item, similar to the explanation's but
+  not the same. `regions="levels"` keeps that older behaviour.
+
 ## 0.1.5
 
 - The package no longer bundles ViT-Ti/16's weights (the wheel was about 10 MB larger): they download on first

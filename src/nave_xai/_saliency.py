@@ -61,7 +61,7 @@ def _level_clusterer(spec, k, seed, alpha, iterations, burn_in):
 
 def saliency(image, backbone, names, k=10, *, classifier=None, target=None, upsample="nearest",
              normalize=True, scale=True, clusterer=None, alpha=1.0, iterations=200, burn_in=100,
-             sample_size=20000, connectivity=8, seed=0):
+             sample_size=20000, connectivity=8, seed=0, propagate=True):
     """Concept-based class saliency of one image (used by `NAVEImage.saliency`).
 
     image : (H, W, 3) uint8 (normalised here with the backbone's mean and std) or an already
@@ -69,6 +69,9 @@ def saliency(image, backbone, names, k=10, *, classifier=None, target=None, upsa
     backbone, names : the resolved backbone and its layers, shallowest first
     classifier : None (the model's own head) or as accepted by `as_head`
     target : class index; None = the class the model predicts
+    propagate : True averages over NAVE regions fitted here, block by block (the older behaviour);
+        False returns the cosine map itself, upsampled to the image, for the caller to average over
+        its own regions
 
     Returns a SaliencyResult.
     """
@@ -110,7 +113,7 @@ def saliency(image, backbone, names, k=10, *, classifier=None, target=None, upsa
     current = np.tensordot(w, deep, axes=(0, 0)) / (np.linalg.norm(deep, axis=0) * np.linalg.norm(w) + 1e-12)
     current = current.astype(np.float32)                     # full grid, padding included
     levels, regions, level_blocks = [], [], []
-    for step, j in enumerate(range(len(names) - 1, -1, -1)):
+    for step, j in enumerate(range(len(names) - 1, -1, -1) if propagate else []):
         subset = names[j:]
         comp = CompositeFeatures([outputs[n][0] for n in subset], upsample, normalize, scale)
         if current.shape != (comp.height, comp.width):
