@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.7
+
+- Refining concepts, for `NAVEImage`, `NAVESeries` and `NAVEText`:
+  - `split(concept, k, items)`: one concept into k, by k-means on its own pixels (steps, tokens); the other
+    concepts keep their colours, the new ones are shades of the split one's;
+  - `projectors_` (the fitted projectors) and `concept_order_` (their concepts' order in explanations);
+  - `composite_features(items, concept=None, sample=None)`: the rows NAVE clusters;
+  - `update_concepts(items=None, groups=None, reorder="ward")`: after editing or replacing a projector, updates
+    K, prototypes, order, colours and statistics.
+- API reference: methods shared by the three explainers (`reorder`, `set_palette`, and the above) are now listed.
+
 ## 0.1.6
 
 - Saliency (`NAVEImage`, `NAVESeries`, `NAVEText`) now uses the explanation's own segments: the cosine with

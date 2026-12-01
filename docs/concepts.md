@@ -102,3 +102,38 @@ and text do the same with the explanation's runs.
 `saliency(image, regions="levels")` gives the behaviour before 0.1.6: NAVE regions fitted on the
 image alone, from the deepest layer to the shallowest (N4, then N34, then N234), averaging the cosine
 per region at each step. Its regions are similar to the explanation's, but not the same.
+
+## Refining a concept
+
+A concept that groups things you would rather see apart can be split, without refitting the others:
+
+```python
+explainer.fit(images)
+explainer.split(3, k=3, items=images)       # concept 3 becomes three concepts; K grows by 2
+```
+
+`split` runs k-means on the composite features of the pixels assigned to the concept, replaces its centroid by
+the new ones in the projector, then renumbers the concepts and recomputes their sizes, patches and correlation
+on `items`. The other concepts keep their colours; the new ones are shades of the split concept's colour
+(`keep_colors=False` gives a new palette). Every pixel still goes to its nearest centroid, so a few pixels on
+the border of neighbouring concepts can move to the new ones.
+
+The same by hand, for any change to the concepts:
+
+```python
+X = explainer.composite_features(images, concept=3)       # the rows NAVE clusters, for concept 3 only
+km = KMeans(3).fit(X)                                       # any clustering of your choice
+proj = explainer.projectors_[0]                            # the fitted projector (one per group)
+...                                                         # edit or replace it
+explainer.update_concepts(images)                          # K, prototypes, order, colours, statistics
+```
+
+- `projectors_`: the fitted projectors, one per group. Concept `c` of an explanation is concept
+  `concept_order_[c]` of the projectors side by side.
+- `composite_features(items, concept=None, sample=None)`: the composite features, one row per pixel (or step,
+  or token), optionally only a concept's, at most `sample` rows.
+- `update_concepts(items=None, groups=None, reorder="ward")`: after a projector changed, reads every
+  projector's concepts and brings the explainer in line. Without `items`, the patches and correlation are
+  cleared until the next `update_concepts(items)`.
+
+`NAVESeries` and `NAVEText` work the same way.

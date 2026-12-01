@@ -131,3 +131,14 @@ def test_series_and_text_saliency_use_the_explanation_runs():
     st = tx.saliency(DOCS[0], target=0)
     for a, b, _ in runs(np.asarray(tx.predict(DOCS[0]).explanation)):
         assert np.ptp(st[a:b]) < 1e-5
+
+
+def test_series_and_text_split():
+    X, _ = make_series()
+    ex = NAVESeries(series_model, layers=["b1", "b2", "b3"], k=4, multiple=4, classifier=HEAD).fit(X)
+    ex.split(0, k=2, items=X)
+    assert len(ex.palette) == 5 and ex.prototypes.shape[0] == 5 and len(ex.snippets) == 5
+    assert ex.predict(X[0]).explanation.max() < 5
+    tx = NAVEText(text_model, layers=["b1", "b2", "b3"], k=3).fit(DOCS)
+    tx.split(2, k=2, items=DOCS)
+    assert len(tx.palette) == 4 and len(tx.words) == 4

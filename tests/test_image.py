@@ -238,3 +238,34 @@ def test_saliency_uses_the_explanation_segments(crops, rng):
     assert s_old.shape == crops[0].shape[:2]
     with pytest.raises(ValueError):
         NAVEImage("resnet18", "random", classifier=head).saliency(crops[0], regions="other")
+
+
+def test_refine_concepts(crops):
+    from nave_xai.clustering import KMeans
+    ex = NAVEImage("resnet18", "random", k=4).fit(crops)
+    assert len(ex.projectors_) == 1 and sorted(ex.concept_order_.tolist()) == [0, 1, 2, 3]
+    X = ex.composite_features(crops[:2], concept=1)
+    lab = ex._stack.scores(ex.composite_features(crops[:2])).argmax(1)
+    assert X.ndim == 2 and len(X) == int((lab == 1).sum())
+    ex.split(1, k=3, items=crops)                                    # one concept into three
+    K = 6
+    assert len(ex.palette) == K and ex.prototypes.shape[0] == K and ex.patches.shape[0] == K
+    assert ex.explain(crops[0]).explanation.max() < K
+    ex.projectors_[0] = KMeans(5, seed=0).fit(ex.composite_features(crops, sample=4000))   # replaced by hand
+    ex.update_concepts(crops)
+    assert len(ex.palette) == 5 and ex.patches.shape[0] == 5
+    ex.update_concepts()                                             # without items: cleared, not wrong
+    assert ex.patches is None and ex.correlation is None and len(ex.palette) == 5
+    with pytest.raises(ValueError):
+        ex.split(0, k=2)                                             # needs items
+
+
+def test_split_keeps_the_other_colours(crops):
+    ex = NAVEImage("resnet18", "random", k=4).fit(crops)
+    before = {tuple(c) for c in ex.palette}
+    split = tuple(ex.palette[2])
+    ex.split(2, k=3, items=crops)
+    after = {tuple(c) for c in ex.palette}
+    assert before - {split} <= after                     # the other three colours are still there
+    assert split in after and len(after) == 6           # three shades of it: itself, darker, lighter
+    assert len(ex.split(0, k=2, items=crops, keep_colors=False).palette) == 7

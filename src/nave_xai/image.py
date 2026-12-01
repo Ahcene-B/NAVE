@@ -270,6 +270,14 @@ class NAVEImage(_ConceptsBase):
         self._finish_fit(groups, reorder)
         report(1.0, "fitted")
 
+    def _feature_chunks(self, images):
+        """Composite rows of every kept pixel, image by image, window by window."""
+        for im in images:
+            yield from self._kept_chunks(self._engine(self._prepare(im)[1]))
+
+    def _rescan(self, images, groups):
+        self._scan(images, groups, make_progress(self.progress))
+
     def _kept_chunks(self, engine):
         """Yield the composite pixels of every window's kept region, chunk by chunk."""
         for tile in engine.tiling.tiles():

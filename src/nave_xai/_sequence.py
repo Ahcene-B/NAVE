@@ -167,6 +167,15 @@ class _SequenceBase(_ConceptsBase):
         self._finish_fit(groups, reorder)
         report(1.0, "fitted")
 
+    def _feature_chunks(self, items):
+        """Composite rows of every step (token), item by item."""
+        for it in items:
+            yield self._features(self._prepare(it))[0]
+
+    def _rescan(self, items, groups):
+        from ._progress import make_progress
+        self._scan([self._prepare(it) for it in items], groups, make_progress(self.progress))
+
     def _fit_projector(self, proj, prepared):
         rows = [self._features(x)[0] for x in prepared]
         if is_fitted(proj):
