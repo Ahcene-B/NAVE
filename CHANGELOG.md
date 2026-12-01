@@ -4,7 +4,8 @@
 
 - Refining concepts, for `NAVEImage`, `NAVESeries` and `NAVEText`:
   - `split(concept, k, items)`: one concept into k, by k-means on its own pixels (steps, tokens); the other
-    concepts keep their colours, the new ones are shades of the split one's;
+    concepts keep their colours, the new ones are shades of the split one's. With a Bayesian k-means
+    projector, one E-step re-estimates the mixture weights;
   - `projectors_` (the fitted projectors) and `concept_order_` (their concepts' order in explanations);
   - `composite_features(items, concept=None, sample=None)`: the rows NAVE clusters;
   - `update_concepts(items=None, groups=None, reorder="ward")`: after editing or replacing a projector, updates

@@ -295,7 +295,9 @@ class _ConceptsBase:
         keep_colors : True (the other concepts keep their colours, the new ones are shades of the
             split concept's) or False (a new palette)
         Every row still goes to its nearest centroid, so a few rows of neighbouring concepts can move
-        to the new ones. For other projectors, replace the projector yourself and call `update_concepts`.
+        to the new ones. With a Bayesian k-means projector, the mixture weights are then re-estimated by
+        one E-step on the projector's rows (the shared variance is kept). For other projectors, replace
+        the projector yourself and call `update_concepts`.
         """
         from .clustering import KMeans
         self._check_fitted()
@@ -309,9 +311,10 @@ class _ConceptsBase:
         pi = int(np.searchsorted(bounds, raw, side="right") - 1)
         j = raw - int(bounds[pi])
         proj = self._stack.projectors[pi]
-        if not isinstance(proj, KMeans) or proj.centroids_ is None:
-            raise ValueError("split works with k-means projectors (the default); for others, replace the "
-                             "projector yourself and call update_concepts().")
+        bayesian = isinstance(proj, BayesianKMeans)
+        if not (isinstance(proj, KMeans) or bayesian) or proj.centroids_ is None:
+            raise ValueError("split works with k-means and Bayesian k-means projectors; for others, replace "
+                             "the projector yourself and call update_concepts().")
         X = self.composite_features(items, concept=concept, sample=sample or self.sample_size, seed=seed)
         if len(X) < k:
             raise ValueError(f"Only {len(X)} rows of concept {concept} in these items: fewer than k={k}.")
@@ -328,10 +331,27 @@ class _ConceptsBase:
             return int(new_bounds[p]) + local
         moved = {c: new_raw(int(old_order[c])) for c in range(K) if c != concept}
         subs = [int(new_bounds[pi]) + old_sizes[pi] - 1 + s for s in range(k)]
-        proj.centroids_ = np.concatenate([np.delete(proj.centroids_, j, axis=0), sub.centroids_]).astype(np.float32)
-        if proj.counts_ is not None:
-            proj.counts_ = np.concatenate([np.delete(proj.counts_, j), sub.counts_])
-        proj.k = len(proj.centroids_)
+        if bayesian:
+            # the projector's rows: those whose concept, before the split, belongs to this projector
+            rows = self.composite_features(items, sample=sample or self.sample_size, seed=seed)
+            mine = (self._stack.order[self._stack.scores(rows).argmax(1)] >= bounds[pi]) & \
+                   (self._stack.order[self._stack.scores(rows).argmax(1)] < bounds[pi + 1])
+            rows = rows[mine]
+            share = sub.counts_ / max(sub.counts_.sum(), 1.0)
+            proj.weights_ = np.concatenate([np.delete(proj.weights_, j), proj.weights_[j] * share])
+            proj.centroids_ = np.concatenate([np.delete(proj.centroids_, j, axis=0), sub.centroids_]).astype(np.float32)
+            if len(rows):                     # one E-step: responsibilities with the new centroids, then weights
+                s = proj.scores(rows).astype(np.float64)
+                r = np.exp(s - s.max(1, keepdims=True))
+                r /= r.sum(1, keepdims=True)
+                w = r.mean(0)
+                proj.weights_ = np.maximum(w, 1e-12) / np.maximum(w, 1e-12).sum()
+            proj.k_used_ = len(proj.centroids_)
+        else:
+            proj.centroids_ = np.concatenate([np.delete(proj.centroids_, j, axis=0), sub.centroids_]).astype(np.float32)
+            if proj.counts_ is not None:
+                proj.counts_ = np.concatenate([np.delete(proj.counts_, j), sub.counts_])
+            proj.k = len(proj.centroids_)
         self.update_concepts(items, groups=groups, reorder=reorder)
         if keep_colors:
             where = np.empty(len(self._stack.order), int)

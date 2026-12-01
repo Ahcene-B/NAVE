@@ -118,6 +118,10 @@ on `items`. The other concepts keep their colours; the new ones are shades of th
 (`keep_colors=False` gives a new palette). Every pixel still goes to its nearest centroid, so a few pixels on
 the border of neighbouring concepts can move to the new ones.
 
+It works with k-means (the default) and Bayesian k-means projectors. With Bayesian k-means, the new clusters start
+with the split cluster's weight, shared by size, and one E-step on the projector's pixels re-estimates all the
+mixture weights with the new centroids; the shared variance is kept.
+
 The same by hand, for any change to the concepts:
 
 ```python

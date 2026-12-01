@@ -269,3 +269,13 @@ def test_split_keeps_the_other_colours(crops):
     assert before - {split} <= after                     # the other three colours are still there
     assert split in after and len(after) == 6           # three shades of it: itself, darker, lighter
     assert len(ex.split(0, k=2, items=crops, keep_colors=False).palette) == 7
+
+
+def test_split_bayesian(crops):
+    ex = NAVEImage("resnet18", "random", k=6, projector="bayesian", bayes_iter=30, bayes_burn_in=10).fit(crops)
+    K = len(ex.palette)
+    ex.split(0, k=2, items=crops)
+    w = ex.projectors_[0].weights_
+    assert len(ex.palette) == K + 1 and len(w) == K + 1
+    assert np.all(w > 0) and abs(w.sum() - 1) < 1e-6            # weights re-estimated by one E-step
+    assert ex.explain(crops[0]).explanation.max() < K + 1
