@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8
+
+- Pretrained weights download into the standard caches, where other tools reuse them: Hugging Face's hub cache for
+  the checkpoints hosted there (timm's), PyTorch's hub cache for DINO's ResNet50.
+- Notebooks: every notebook that trains a model prints and plots its training loss next to a held-out loss; the image
+  atlas shows the chosen photo's patches among the others'.
+
 ## 0.1.7
 
 - Refining concepts, for `NAVEImage`, `NAVESeries` and `NAVEText`:

@@ -23,7 +23,7 @@ from .image import ImageExplanation, NAVEImage
 from .series import NAVESeries, SeriesExplanation
 from .text import NAVEText, TextExplanation
 
-__version__ = "0.1.7"
+__version__ = "0.1.8"
 
 __all__ = ["download_weights", "NAVEImage", "ImageExplanation", "NAVESeries", "SeriesExplanation", "NAVEText", "TextExplanation",
            "models", "NaveMemoryWarning", "__version__"]
