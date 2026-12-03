@@ -237,3 +237,27 @@ def test_download_weights_names_what_it_cannot_download():
     assert callable(nave_xai.download_weights)
     with pytest.raises(ValueError):
         nave_xai.download_weights("resnet18", "random")          # random weights have nothing to download
+
+
+def test_downloads_go_to_the_standard_caches(tmp_path, monkeypatch):
+    import sys
+    from nave_xai.models import weights as W
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "hf")); monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
+    monkeypatch.setenv("NAVE_XAI_CACHE", str(tmp_path / "nave"))
+    monkeypatch.setitem(sys.modules, "huggingface_hub", None)            # the layout written by hand
+    def fake_download(url, dest, progress=None):
+        import os
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        open(dest, "wb").write(b"weights")
+    monkeypatch.setattr(W, "download", fake_download)
+    monkeypatch.setattr(W, "_repo_commit", lambda url: "abc123")
+    p = W.checkpoint_path("vitt16", "imagenet")                           # hosted on Hugging Face
+    root = tmp_path / "hf" / "hub" / "models--timm--deit_tiny_patch16_224.fb_in1k"
+    assert p == str(root / "snapshots" / "abc123" / "model.safetensors")
+    assert (root / "refs" / "main").read_text() == "abc123"
+    assert W.find_existing("vitt16", "imagenet") == p                     # found again, as timm would
+    p = W.checkpoint_path("resnet50", "dino")                             # not on Hugging Face: torch's cache
+    assert p == str(tmp_path / "torch" / "hub" / "checkpoints" / "dino_resnet50_pretrain.pth")
+    monkeypatch.setattr(W, "_repo_commit", lambda url: None)              # no commit known: nave-xai's cache
+    p = W.checkpoint_path("resnet18", "imagenet")
+    assert p.startswith(str(tmp_path / "nave"))

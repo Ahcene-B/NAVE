@@ -10,6 +10,9 @@ site/
 
 # what the notebooks download or write when they run
 data/
+imagenette2*/
+imagenette2*.tgz
+*.tgz
 *.gif
 *.mp4
 *.pt

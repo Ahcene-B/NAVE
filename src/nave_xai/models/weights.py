@@ -13,6 +13,7 @@ import os
 import pickle
 import struct
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from collections import OrderedDict
@@ -61,21 +62,29 @@ def _home_cache():
     return os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
 
 
+def _hf_hub_cache():
+    """Hugging Face's hub cache, where huggingface_hub, timm and transformers keep downloaded models."""
+    return os.environ.get("HF_HUB_CACHE") or os.path.join(
+        os.environ.get("HF_HOME") or os.path.join(_home_cache(), "huggingface"), "hub")
+
+
+def _torch_checkpoints():
+    """PyTorch's hub cache, where torchvision and torch.hub keep downloaded checkpoints."""
+    return os.path.join(os.environ.get("TORCH_HOME") or os.path.join(_home_cache(), "torch"), "hub", "checkpoints")
+
+
 def find_existing(model, training):
     """A checkpoint already on disk: Hugging Face hub cache, then torch hub cache."""
     repo = HF_REPOS.get((model, training))
     if repo:
-        hub = os.environ.get("HF_HUB_CACHE") or os.path.join(
-            os.environ.get("HF_HOME") or os.path.join(_home_cache(), "huggingface"), "hub")
-        snaps = os.path.join(hub, "models--" + repo.replace("/", "--"), "snapshots")
+        snaps = os.path.join(_hf_hub_cache(), "models--" + repo.replace("/", "--"), "snapshots")
         if os.path.isdir(snaps):
             files = [os.path.join(snaps, d, "model.safetensors") for d in os.listdir(snaps)]
             files = [f for f in files if os.path.exists(f)]
             if files:
                 return max(files, key=os.path.getmtime)
-    torch_home = os.environ.get("TORCH_HOME") or os.path.join(_home_cache(), "torch")
     for name in TORCH_HUB_FILES.get((model, training), []):
-        path = os.path.join(torch_home, "hub", "checkpoints", name)
+        path = os.path.join(_torch_checkpoints(), name)
         if os.path.exists(path):
             return path
     return None
@@ -248,17 +257,69 @@ def download(url, dest, progress=None):
     os.replace(tmp, dest)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _repo_commit(url):
+    """The commit Hugging Face serves `url` from (its X-Repo-Commit header), or None."""
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "nave-xai"})
+    try:
+        headers = urllib.request.build_opener(_NoRedirect).open(request, timeout=30).headers
+    except urllib.error.HTTPError as e:                 # the redirect to the file's storage carries the headers
+        headers = e.headers
+    except Exception:
+        return None
+    return headers.get("X-Repo-Commit") if headers is not None else None
+
+
+def _download_to_hf_cache(repo, url, progress):
+    """Download a Hugging Face file into Hugging Face's own cache, laid out as huggingface_hub does (refs/main holds
+    the commit, snapshots/<commit>/ the file), so that timm and huggingface_hub reuse it. None if that fails."""
+    filename = os.path.basename(url)
+    try:
+        from huggingface_hub import hf_hub_download
+        return hf_hub_download(repo, filename)
+    except ImportError:
+        pass
+    except Exception:
+        return None
+    commit = _repo_commit(url)
+    if not commit:
+        return None
+    root = os.path.join(_hf_hub_cache(), "models--" + repo.replace("/", "--"))
+    dest = os.path.join(root, "snapshots", commit, filename)
+    download(url, dest, progress)
+    os.makedirs(os.path.join(root, "refs"), exist_ok=True)
+    with open(os.path.join(root, "refs", "main"), "w") as f:
+        f.write(commit)
+    return dest
+
+
 def checkpoint_path(model, training, progress=None):
-    """Path of a local checkpoint for (model, training), downloading it if needed."""
+    """Path of a local checkpoint for (model, training), downloading it if needed.
+
+    Downloads go to the standard caches, where other tools find them too: Hugging Face's hub cache for the checkpoints
+    hosted there (timm's), PyTorch's hub cache for the others. nave-xai's own cache is the fallback."""
     if (model, training) not in DOWNLOADS:
         raise ValueError(f"There are no {training!r} weights for {model!r}.")
     url = DOWNLOADS[(model, training)]
     own = os.path.join(cache_dir(), f"{model}_{training}_{os.path.basename(url)}")
-    if os.path.exists(own):
+    if os.path.exists(own):                             # downloaded by an earlier version
         return own
     found = find_existing(model, training)
     if found:
         return found
+    repo = HF_REPOS.get((model, training))
+    if repo:
+        path = _download_to_hf_cache(repo, url, progress)
+        if path:
+            return path
+    elif (model, training) in TORCH_HUB_FILES:
+        dest = os.path.join(_torch_checkpoints(), os.path.basename(url))
+        download(url, dest, progress)
+        return dest
     download(url, own, progress)
     return own
 
@@ -306,7 +367,8 @@ def download_weights(model="vitt16", training="imagenet", progress=None):
     """Download a built-in model's pretrained weights now, and return where they are.
 
     nave-xai otherwise downloads them the first time a model needs them; call this ahead of time,
-    for instance before working offline. They are kept in `cache_dir()` (`NAVE_XAI_CACHE` sets it).
+    for instance before working offline. They are kept in the standard caches, where other tools reuse them:
+    Hugging Face's hub cache (`HF_HOME`) for the checkpoints hosted there, PyTorch's (`TORCH_HOME`) for the others.
 
     >>> from nave_xai import download_weights
     >>> download_weights("vitt16", "imagenet")        # ViT-Ti/16, about 11 MB, once

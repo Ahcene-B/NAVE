@@ -114,4 +114,7 @@ from nave_xai import download_weights
 download_weights("vitt16", "imagenet")     # about 11 MB; also "resnet18", "resnet50", "vits16" with "imagenet" or "dino"
 ```
 
-The cache is `~/.cache/nave-xai` on Linux (`NAVE_XAI_CACHE` sets another folder).
+They go to the standard caches, where other tools reuse them, and where nave-xai looks first: Hugging Face's hub
+cache (`~/.cache/huggingface/hub`, or `HF_HOME`) for the checkpoints hosted there, which timm and `huggingface_hub`
+find too, and PyTorch's (`~/.cache/torch/hub/checkpoints`, or `TORCH_HOME`) for DINO's ResNet50. A copy already in one
+of these caches is used as it is, without downloading it again.
