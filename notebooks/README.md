@@ -52,5 +52,6 @@ With PyTorch training on a GPU (each downloads its dataset once):
 - `02_resnet34_training.ipynb`: a ResNet34 learning Imagenette, checkpoint by checkpoint.
 - `07_shortcut.ipynb`: two classes, a mark at random places on one; a model trained with the mark and one without.
 - `08_finetuning.ipynb`: an ImageNet ResNet34 fine-tuned on EuroSAT, with CKA per block from the stem.
+- `08_bis_finetuning_svhn.ipynb`: an ImageNet ResNet34 fine-tuned on SVHN digits (upsampled), and what it forgets of ImageNet.
 - `09_overfitting.ipynb`: few images of two classes; a training image and a validation image side by side.
 - `10_imbalance.ipynb`: one class ten times rarer: how many concepts each class gets.
